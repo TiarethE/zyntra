@@ -4,6 +4,9 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). V
 
 ## [Sin publicar]
 
+### Corregido
+- Interfaz web: `requirements.txt` incluye `websockets`. Sin esa librería uvicorn rechazaba `/ws`, la pantalla se quedaba en «Reconectando…» y no llegaban cambios en vivo.
+
 ### Cambiado
 - Interfaz web: logo nuevo (la Z es una ruta que termina en una estrella de la bandera), tipografía Archivo incluida en el proyecto, mapa de Honduras con los envíos en camino, ilustraciones de vehículos por tipo de envío, caja en perspectiva que cambia con las medidas, vehículo que avanza en el rastreo, contadores animados y cinco estrellas al entregar un envío. Respeta la opción de reducir movimiento del sistema (#22).
 
