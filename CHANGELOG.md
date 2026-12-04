@@ -2,7 +2,9 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versionado semántico.
 
-## [Sin publicar]
+## [3.0.0] - 2026-12-04
+
+Entrega final: interfaz web completa (sitio de clientes, autoservicio con escáner de ingreso a bodega y área del personal), seguridad probada y UML de tiempo real, disponibilidad y seguridad. 121 pruebas.
 
 ### Agregado
 - Área del personal con inicio de sesión (`#/admin`): panel de operaciones, recepción en mostrador, detalle de envíos y monitor del sistema. Las rutas de operación de la API piden sesión; simular la caída del SMS y reprocesar avisos son solo para el administrador.
