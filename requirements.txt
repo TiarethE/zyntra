@@ -3,3 +3,4 @@ fastapi>=0.110
 uvicorn>=0.29
 websockets>=12  # sin esta librería uvicorn rechaza /ws y no hay tiempo real
 httpx>=0.27  # lo usan las pruebas de la interfaz (TestClient)
+opentelemetry-api<1.46  # 1.46 rompe FastAPI 0.165 (get_logger)

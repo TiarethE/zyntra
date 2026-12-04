@@ -152,7 +152,7 @@ class TestApi(unittest.TestCase):
         token = self.cliente.post("/api/sesion", json=MOSTRADOR).json()["token"]
         respuesta = self.cliente.post("/api/sistema/sms", json={"caido": True},
                                       headers={"Authorization": f"Bearer {token}"})
-        self.assertEqual(respuesta.status_code, 401)
+        self.assertEqual(respuesta.status_code, 403)
 
     # ---- Escáner de ingreso a bodega ----
     def test_no_se_registra_sin_pasar_por_el_escaner(self):

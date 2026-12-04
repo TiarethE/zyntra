@@ -14,6 +14,7 @@ import os
 import random
 import secrets
 import time
+from collections import deque
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from decimal import Decimal, InvalidOperation
@@ -58,6 +59,7 @@ CUENTAS = [
      "zyntra-mostrador"),
 ]
 DURACION_SESION_S = 8 * 3600
+INACTIVIDAD_S = 30 * 60
 INTENTOS_MAXIMOS = 5
 BLOQUEO_S = 60
 
@@ -96,7 +98,11 @@ class DatosInvalidos(ValueError):
 
 
 class SinAcceso(PermissionError):
-    """Falta iniciar sesión, la sesión venció o el rol no alcanza."""
+    """Falta iniciar sesión o la sesión venció (HTTP 401)."""
+
+
+class SinPermiso(SinAcceso):
+    """Hay sesión, pero el rol no permite la acción (HTTP 403)."""
 
 
 class NotificadorSMS(Suscriptor):
@@ -129,7 +135,23 @@ class Metadatos:
 @dataclass
 class Sesion:
     empleado: Empleado
-    vence: float
+    vence: float                       # vencimiento absoluto (8 h)
+    ultimo_uso: float = 0.0            # para cerrar la sesión tras 30 min sin uso
+
+
+@dataclass
+class EntradaBitacora:
+    hora: datetime
+    usuario: str
+    accion: str
+    detalle: str
+    ip: str = ""
+    exito: bool = True
+
+    def como_dict(self) -> dict:
+        return {"hora": self.hora.isoformat(timespec="seconds"), "usuario": self.usuario,
+                "accion": self.accion, "detalle": self.detalle, "ip": self.ip,
+                "exito": self.exito}
 
 
 def _decimal(valor: Any, campo: str) -> Decimal:
@@ -203,6 +225,7 @@ class ServicioZyntra:
             self.empleados[email] = empleado
         self._sesiones: dict[str, Sesion] = {}
         self._fallos: dict[str, tuple[int, float]] = {}
+        self.bitacora: deque[EntradaBitacora] = deque(maxlen=300)
 
     # ---- Ciclo de vida ----
     async def iniciar(self, con_ejemplos: bool = True) -> None:
@@ -234,31 +257,53 @@ class ServicioZyntra:
         }
 
     # ---- Sesiones del personal ----
-    def iniciar_sesion(self, email: str, contrasena: str) -> dict:
+    def iniciar_sesion(self, email: str, contrasena: str, ip: str = "") -> dict:
         email = email.strip().lower()
         fallos, desde = self._fallos.get(email, (0, 0.0))
         if fallos >= INTENTOS_MAXIMOS and time.monotonic() - desde < BLOQUEO_S:
+            self.anotar(email, "inicio de sesión", "rechazado: cuenta en espera", ip, False)
             raise SinAcceso("Demasiados intentos. Espere un minuto y vuelva a probar.")
         empleado = self.empleados.get(email)
-        if not empleado or not empleado.autenticar(contrasena):
-            self._fallos[email] = (fallos + 1 if fallos < INTENTOS_MAXIMOS else 1, time.monotonic())
+        # Si el correo no existe se calcula igual un hash, para no revelar por el
+        # tiempo de respuesta qué correos existen.
+        valido = empleado.autenticar(contrasena) if empleado else _SEÑUELO.autenticar(contrasena) and False
+        if not valido:
+            fallos = fallos + 1 if fallos < INTENTOS_MAXIMOS else 1
+            self._fallos[email] = (fallos, time.monotonic())
+            detalle = ("contraseña o correo incorrectos" if fallos < INTENTOS_MAXIMOS
+                       else f"{INTENTOS_MAXIMOS} intentos fallidos: espera de {BLOQUEO_S} s")
+            self.anotar(email, "inicio de sesión", detalle, ip, False)
             raise SinAcceso("El correo o la contraseña no coinciden.")
         self._fallos.pop(email, None)
         token = secrets.token_urlsafe(32)
-        self._sesiones[token] = Sesion(empleado, time.monotonic() + DURACION_SESION_S)
+        ahora = time.monotonic()
+        self._sesiones[token] = Sesion(empleado, ahora + DURACION_SESION_S, ahora)
+        self.anotar(empleado.email, "inicio de sesión", f"rol {empleado.rol.value}", ip)
         return {"token": token, **self._perfil(empleado)}
 
-    def empleado_de(self, token: Optional[str], rol: Optional[Rol] = None) -> Empleado:
+    def empleado_de(self, token: Optional[str], rol: Optional[Rol] = None, ip: str = "") -> Empleado:
         sesion = self._sesiones.get(token or "")
-        if not sesion or sesion.vence < time.monotonic():
+        ahora = time.monotonic()
+        if not sesion or sesion.vence < ahora or ahora - sesion.ultimo_uso > INACTIVIDAD_S:
             self._sesiones.pop(token or "", None)
             raise SinAcceso("Inicie sesión para continuar.")
+        sesion.ultimo_uso = ahora
         if rol and sesion.empleado.rol is not rol:
-            raise SinAcceso(f"Esta acción es solo para el rol {rol.value}.")
+            self.anotar(sesion.empleado.email, "acceso denegado", f"requiere rol {rol.value}",
+                           ip, False)
+            raise SinPermiso(f"Esta acción es solo para el rol {rol.value}.")
         return sesion.empleado
 
-    def cerrar_sesion(self, token: Optional[str]) -> None:
-        self._sesiones.pop(token or "", None)
+    def cerrar_sesion(self, token: Optional[str], ip: str = "") -> None:
+        sesion = self._sesiones.pop(token or "", None)
+        if sesion:
+            self.anotar(sesion.empleado.email, "cierre de sesión", "", ip)
+
+    def anotar(self, usuario: str, accion: str, detalle: str, ip: str = "",
+               exito: bool = True) -> None:
+        """Agrega una línea a la bitácora de seguridad (la más reciente primero)."""
+        self.bitacora.appendleft(EntradaBitacora(datetime.now(), usuario, accion, detalle,
+                                                 ip, exito))
 
     @staticmethod
     def _perfil(empleado: Empleado) -> dict:
@@ -604,3 +649,9 @@ class ServicioZyntra:
                 envio.cambiar_estado(destino, descripcion=textos.get(destino, ""),
                                      momento=inicio + timedelta(hours=3 * i),
                                      **self._detalles(envio, destino))
+
+
+# Usuario sin acceso, solo para gastar el mismo tiempo cuando el correo no existe.
+_SEÑUELO = Empleado(id_usuario=0, nombre="", email="", sucursal=SUCURSALES[0],
+                    rol=Rol.EMPLEADO_SUCURSAL)
+_SEÑUELO.establecer_contrasena(secrets.token_urlsafe(16))

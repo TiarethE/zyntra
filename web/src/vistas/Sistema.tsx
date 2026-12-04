@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { AlertTriangle, CheckCircle2, Mail, MessageSquare, MonitorSmartphone, RefreshCw, Radio } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Mail, MessageSquare, MonitorSmartphone, RefreshCw, Radio, ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "@/lib/api";
 import { useEventos, useReloj } from "@/lib/envivo";
 import { haceCuanto } from "@/lib/formato";
 import type { Sistema as TSistema } from "@/lib/tipos";
 import { cn } from "@/lib/utils";
+import { useSesion } from "@/lib/sesion";
 import { Contador, Encabezado, Explica, Patron } from "@/components/Comun";
 import { Vacio } from "@/components/Ilustraciones";
 import { Button } from "@/components/ui/button";
@@ -66,7 +67,50 @@ function DiagramaBus({ s, pulsos }: { s: TSistema; pulsos: number[] }) {
   );
 }
 
+interface EntradaBitacora { hora: string; usuario: string; accion: string; detalle: string; ip: string; exito: boolean }
+
+/** Bitácora de seguridad: quién entró, quién fue rechazado y qué hizo cada usuario. Solo administrador. */
+function Bitacora() {
+  const [lista, setLista] = useState<EntradaBitacora[] | null>(null);
+  useEffect(() => {
+    const cargar = () => api<EntradaBitacora[]>("/api/bitacora").then(setLista).catch(() => setLista([]));
+    cargar(); const t = setInterval(cargar, 3000); return () => clearInterval(t);
+  }, []);
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2"><ShieldCheck className="size-5 text-primary" aria-hidden="true" />Bitácora de seguridad</CardTitle>
+        <span className="text-sm text-muted-foreground">Inicios de sesión, accesos denegados y acciones de cada usuario</span>
+      </CardHeader>
+      <CardContent>
+        {!lista ? <Skeleton className="h-24" /> : lista.length ? (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-sm">
+              <thead className="text-muted-foreground"><tr className="border-b">
+                <th className="py-2 pr-3 font-medium">Hora</th><th className="py-2 pr-3 font-medium">Usuario</th><th className="py-2 pr-3 font-medium">Acción</th>
+                <th className="py-2 pr-3 font-medium">Detalle</th><th className="py-2 font-medium">Resultado</th></tr></thead>
+              <tbody>
+                {lista.slice(0, 12).map((e, i) => (
+                  <tr key={e.hora + e.accion + i} className="border-b last:border-0">
+                    <td className="num py-2 pr-3 whitespace-nowrap">{new Date(e.hora).toLocaleTimeString("es-HN", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}</td>
+                    <td className="py-2 pr-3">{e.usuario}</td>
+                    <td className="py-2 pr-3">{e.accion}</td>
+                    <td className="py-2 pr-3 text-muted-foreground">{e.detalle}</td>
+                    <td className="py-2"><span className={cn("rounded-full px-2.5 py-0.5 text-[0.8125rem] font-semibold", e.exito ? "bg-ok-suave text-ok" : "bg-destructive/12 text-destructive")}>{e.exito ? "Permitido" : "Rechazado"}</span></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : <Vacio texto="Aún no hay movimientos." className="py-4" />}
+      </CardContent>
+    </Card>
+  );
+}
+
 export function Sistema() {
+  const { perfil } = useSesion();
+  const esAdmin = perfil?.rol === "administrador";
   const [s, setS] = useState<TSistema | null>(null);
   const [actualizado, setActualizado] = useState<number | null>(null);
   const [errorRed, setErrorRed] = useState(false);
@@ -214,6 +258,7 @@ export function Sistema() {
           </CardContent>
         </Card>
       </div>
+      {esAdmin && <Bitacora />}
     </div>
   );
 }

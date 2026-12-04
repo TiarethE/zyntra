@@ -7,13 +7,7 @@
   <title>Zyntra · Envíos</title>
   <link rel="icon" href="/estatico/logo.svg" type="image/svg+xml">
   <link rel="preload" href="/estatico/fuentes/archivo.woff2" as="font" type="font/woff2" crossorigin>
-  <script>
-    // Aplica el tema guardado antes de pintar, para que no parpadee. El sitio es claro salvo que se elija el oscuro.
-    try {
-      var t = localStorage.getItem("zyntra-tema");
-      if (t === "oscuro") document.documentElement.classList.add("dark");
-    } catch (e) {}
-  </script>
+  <script src="/estatico/tema.js"></script>
 </head>
 <body>
   <div id="raiz"></div>
