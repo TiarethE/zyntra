@@ -1,0 +1,52 @@
+@startuml despliegue
+!include estilo.iuml
+title Despliegue y capas de disponibilidad y seguridad
+skinparam linetype polyline
+skinparam NodeBackgroundColor #F7F8FA
+skinparam NodeBorderColor #3B4252
+skinparam ComponentBackgroundColor #FFFFFF
+skinparam ComponentBorderColor #3B4252
+skinparam DatabaseBackgroundColor #FFF8E1
+
+node "Navegador del cliente" as CLI {
+  component "Sitio público (React)\ninicio · cotizar · rastrear" as SITIO
+}
+node "Kiosco de sucursal" as KIO {
+  component "Autoservicio + escáner\n(React)" as AUTO
+}
+node "Navegador del personal" as PER {
+  component "Área de operaciones (React)\npanel · recepción · sistema" as ADM
+}
+
+node "Servidor (uvicorn, Python 3.11+)" as SRV {
+  component "Middleware de seguridad\nCSP, nosniff, DENY, límite 64 KB" as MW
+  component "API FastAPI (app.py)\ntoken Bearer · roles" as API
+  component "ServicioZyntra (servicio.py)\nsesiones · bloqueo · bitácora" as SV
+  package "Núcleo zyntra" {
+    component "ControlIngreso\n(inspección del escáner)" as CI
+    component "GestorEnvios\nFactory Method · Decorator · State" as G
+    component "BusEventos (Observer)\n4 trabajadores · reintentos" as BUS
+    component "CircuitBreaker\nuno por suscriptor" as CB
+  }
+}
+
+database "Outbox en disco\n(JSON Lines)" as OUT
+cloud "Servicios externos" {
+  component "Correo" as MAIL
+  component "SMS" as SMS
+}
+
+SITIO --> MW : HTTP(S) cotizar, rastrear (público)
+AUTO --> MW : HTTP(S) escáner, registrar (público)
+ADM --> MW : HTTP(S) + Authorization: Bearer
+ADM <--> MW : WebSocket /ws?token=
+MW --> API
+API --> SV
+SV --> CI
+SV --> G
+G --> BUS : publicar(CambioEstado)
+BUS --> OUT : guardar / marcar_entregado
+BUS --> CB
+CB --> MAIL
+CB --> SMS
+@enduml

@@ -1,0 +1,48 @@
+@startuml seguridad_sesion
+!include estilo.iuml
+title Seguridad: inicio de sesión, petición protegida y bloqueo
+skinparam ParticipantBackgroundColor #F7F8FA
+skinparam ParticipantBorderColor #3B4252
+autonumber
+
+actor "Empleado" as U
+participant "Navegador\n(React)" as N
+participant "Middleware\n(app.py)" as MW
+participant "ServicioZyntra\n(servicio.py)" as S
+participant "Empleado\n(dominio)" as US
+
+U -> N : correo y contraseña
+N -> MW : POST /api/sesion
+MW -> MW : ¿cuerpo menor a 64 KB?
+MW -> S : iniciar_sesion(email, contraseña, ip)
+alt 5 fallos seguidos y no han pasado 60 s
+  S -> S : bitácora: rechazado (cuenta en espera)
+  S --> N : 401 "Demasiados intentos"
+else
+  S -> US : autenticar(contraseña)\nPBKDF2-SHA256 + sal, compare_digest
+  note right : si el correo no existe se calcula\nigual un hash señuelo (mismo tiempo)
+  alt contraseña correcta
+    US --> S : True
+    S -> S : token = token_urlsafe(32)\nbitácora: inicio de sesión
+    S --> N : 200 {token, nombre, rol}
+    N -> N : guarda el token en sessionStorage
+  else contraseña incorrecta
+    US --> S : False
+    S -> S : cuenta el fallo\nbitácora: rechazado
+    S --> N : 401 (mismo mensaje exista o no el correo)
+  end
+end
+
+== Cada petición posterior ==
+N -> MW : POST /api/sistema/sms\nAuthorization: Bearer <token>
+MW -> S : empleado_de(token, rol, ip)
+alt sin sesión o vencida (30 min sin uso u 8 h)
+  S --> N : 401 → pantalla de inicio de sesión
+else rol sin permiso
+  S -> S : bitácora: acceso denegado
+  S --> N : 403
+else permitido
+  S --> MW : Empleado
+  MW --> N : 200 + CSP, X-Frame-Options, nosniff,\nCache-Control: no-store
+end
+@enduml

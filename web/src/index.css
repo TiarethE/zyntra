@@ -1,0 +1,319 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@font-face {
+  font-family: "Archivo";
+  src: url("/estatico/fuentes/archivo.woff2") format("woff2");
+  font-weight: 100 900;
+  font-stretch: 62% 125%;
+  font-display: swap;
+}
+
+/* Identidad de Zyntra: turquesa de la bandera de Honduras, azul del Caribe
+   de noche y naranja de entrega. Tokens semánticos al estilo shadcn. */
+:root {
+  --background: oklch(0.995 0.002 230);
+  --foreground: oklch(0.22 0.035 245);
+  --superficie: oklch(0.972 0.008 230);    /* franjas alternas del sitio */
+  --card: oklch(1 0 0);
+  --card-foreground: var(--foreground);
+  --popover: oklch(1 0 0);
+  --popover-foreground: var(--foreground);
+  --primary: oklch(0.52 0.1 220);          /* #0a7a99 */
+  --primary-foreground: oklch(0.99 0 0);
+  --secondary: oklch(0.945 0.015 225);
+  --secondary-foreground: oklch(0.3 0.04 240);
+  --muted: oklch(0.955 0.01 230);
+  --muted-foreground: oklch(0.47 0.03 240); /* 4.9:1 sobre blanco */
+  --accent: oklch(0.8 0.165 70);           /* naranja #ff9f1c */
+  --accent-foreground: oklch(0.25 0.06 55);
+  --destructive: oklch(0.55 0.19 28);
+  --destructive-foreground: oklch(0.99 0 0);
+  --border: oklch(0.9 0.015 230);
+  --input: oklch(0.88 0.018 230);
+  --ring: oklch(0.6 0.12 220);
+  --turquesa: oklch(0.72 0.13 220);        /* #18b4d8 */
+  --noche: oklch(0.24 0.045 245);          /* #0d2236 */
+  --noche-2: oklch(0.3 0.05 245);
+  --mar: oklch(0.92 0.03 225);
+  --tierra: oklch(1 0 0);
+  --mapa-mar: oklch(0.955 0.012 230);
+  --vecino: oklch(0.975 0.006 230);
+  --rio: oklch(0.78 0.06 225);
+  --alto: oklch(0.62 0.06 150 / 0.1);
+  --ok: oklch(0.55 0.13 155);
+  --ok-suave: oklch(0.95 0.04 155);
+  --alerta: oklch(0.58 0.13 70);
+  --alerta-suave: oklch(0.96 0.05 80);
+  --info: oklch(0.52 0.13 255);
+  --info-suave: oklch(0.95 0.03 255);
+  --violeta: oklch(0.5 0.16 290);
+  --violeta-suave: oklch(0.95 0.03 290);
+  /* Paleta extendida: cada tono tiene una versión «suave» para fondos y una legible como texto. */
+  --turquesa-suave: oklch(0.95 0.035 215);
+  --naranja: oklch(0.56 0.18 45);          /* naranja legible sobre blanco */
+  --naranja-suave: oklch(0.96 0.045 70);
+  --coral: oklch(0.54 0.19 25);
+  --coral-suave: oklch(0.955 0.03 25);
+  --cielo: oklch(0.52 0.15 250);
+  --cielo-suave: oklch(0.95 0.03 250);
+  --nacional: oklch(0.52 0.1 220);
+  --express: oklch(0.7 0.16 60);
+  --internacional: oklch(0.5 0.16 290);
+  --radius: 0.875rem;
+}
+
+.dark {
+  --background: oklch(0.17 0.03 245);
+  --foreground: oklch(0.95 0.01 230);
+  --superficie: oklch(0.2 0.033 245);
+  --card: oklch(0.215 0.035 245);
+  --card-foreground: var(--foreground);
+  --popover: oklch(0.24 0.04 245);
+  --popover-foreground: var(--foreground);
+  --primary: oklch(0.74 0.12 220);
+  --primary-foreground: oklch(0.18 0.03 245);
+  --secondary: oklch(0.28 0.04 245);
+  --secondary-foreground: oklch(0.92 0.01 230);
+  --muted: oklch(0.26 0.035 245);
+  --muted-foreground: oklch(0.74 0.025 235); /* 5.6:1 sobre la tarjeta */
+  --accent: oklch(0.8 0.165 70);
+  --accent-foreground: oklch(0.22 0.05 55);
+  --destructive: oklch(0.66 0.18 28);
+  --destructive-foreground: oklch(0.15 0.02 28);
+  --border: oklch(0.32 0.04 245);
+  --input: oklch(0.36 0.04 245);
+  --ring: oklch(0.74 0.12 220);
+  --noche: oklch(0.13 0.03 245);
+  --noche-2: oklch(0.2 0.04 245);
+  --mar: oklch(0.25 0.045 240);
+  --tierra: oklch(0.27 0.035 240);
+  --mapa-mar: oklch(0.19 0.03 245);
+  --vecino: oklch(0.215 0.03 243);
+  --rio: oklch(0.45 0.07 225);
+  --alto: oklch(0.7 0.06 160 / 0.12);
+  --ok: oklch(0.75 0.14 155);
+  --ok-suave: oklch(0.3 0.06 155);
+  --alerta: oklch(0.8 0.14 75);
+  --alerta-suave: oklch(0.32 0.06 70);
+  --info: oklch(0.76 0.11 250);
+  --info-suave: oklch(0.3 0.06 255);
+  --violeta: oklch(0.76 0.12 290);
+  --violeta-suave: oklch(0.3 0.07 290);
+  --turquesa-suave: oklch(0.29 0.06 220);
+  --naranja: oklch(0.8 0.15 65);
+  --naranja-suave: oklch(0.3 0.06 60);
+  --coral: oklch(0.75 0.15 25);
+  --coral-suave: oklch(0.3 0.06 25);
+  --cielo: oklch(0.76 0.11 250);
+  --cielo-suave: oklch(0.29 0.06 250);
+  --nacional: oklch(0.74 0.12 220);
+  --express: oklch(0.8 0.15 65);
+  --internacional: oklch(0.74 0.13 290);
+}
+
+@theme inline {
+  --font-sans: "Archivo", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-superficie: var(--superficie);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-turquesa: var(--turquesa);
+  --color-noche: var(--noche);
+  --color-noche-2: var(--noche-2);
+  --color-ok: var(--ok);
+  --color-ok-suave: var(--ok-suave);
+  --color-alerta: var(--alerta);
+  --color-alerta-suave: var(--alerta-suave);
+  --color-info: var(--info);
+  --color-info-suave: var(--info-suave);
+  --color-violeta: var(--violeta);
+  --color-violeta-suave: var(--violeta-suave);
+  --color-turquesa-suave: var(--turquesa-suave);
+  --color-naranja: var(--naranja);
+  --color-naranja-suave: var(--naranja-suave);
+  --color-coral: var(--coral);
+  --color-coral-suave: var(--coral-suave);
+  --color-cielo: var(--cielo);
+  --color-cielo-suave: var(--cielo-suave);
+  --color-nacional: var(--nacional);
+  --color-express: var(--express);
+  --color-internacional: var(--internacional);
+  --radius-sm: calc(var(--radius) - 6px);
+  --radius-md: calc(var(--radius) - 4px);
+  --radius-lg: calc(var(--radius) - 2px);
+  --radius-xl: calc(var(--radius) + 4px);
+  --ease-sale: cubic-bezier(0.16, 1, 0.3, 1);
+  /* Curvas fuertes: ease-out para entrar/responder, ease-in-out para mover en pantalla. */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+}
+
+@layer base {
+  * { @apply border-border; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    @apply bg-background text-foreground font-sans antialiased;
+    font-size: 1rem;
+    line-height: 1.5;
+  }
+  h1, h2, h3 { font-stretch: 112%; line-height: 1.1; letter-spacing: -0.015em; text-wrap: balance; }
+  p { text-wrap: pretty; }
+  :focus-visible { @apply outline-2 outline-offset-2 outline-ring; }
+  .num { font-variant-numeric: tabular-nums; }
+  .guia { white-space: nowrap; font-stretch: 88%; font-weight: 650; letter-spacing: 0.01em; font-variant-numeric: tabular-nums; }
+}
+
+/* Cinta de la marca: los colores del logo en una franja. */
+.cinta-marca { background: linear-gradient(90deg, #3fd3f0 0%, #0e9cc4 22%, #173d8f 46%, #7a4fd6 64%, #ff7a2f 84%, #ffb238 100%); }
+
+/* ---------- Mapa ---------- */
+.m-mar { fill: var(--mapa-mar); }
+.m-punto { fill: color-mix(in oklch, var(--foreground) 9%, transparent); }
+.m-reticula { stroke: color-mix(in oklch, var(--foreground) 7%, transparent); stroke-width: calc(0.75 * var(--k, 1)); }
+.m-coord { font-size: calc(9px * var(--k, 1)); font-weight: 500; letter-spacing: 0.04em; fill: var(--muted-foreground); opacity: 0.8; font-variant-numeric: tabular-nums; }
+.m-tierra { fill: var(--tierra); stroke: color-mix(in oklch, var(--foreground) 24%, transparent); stroke-width: calc(1 * var(--k, 1)); stroke-linejoin: round; filter: drop-shadow(0 8px 14px oklch(0.25 0.05 245 / 0.12)); }
+.m-region { font-size: calc(10px * var(--k, 1)); font-weight: 600; letter-spacing: 0.3em; fill: var(--muted-foreground); opacity: 0.7; }
+.m-region.agua { font-style: italic; font-weight: 500; letter-spacing: 0.18em; }
+.m-ciudad circle { fill: var(--muted-foreground); }
+.m-ciudad text { font-size: calc(10px * var(--k, 1)); font-weight: 550; fill: var(--muted-foreground); paint-order: stroke; stroke: var(--tierra); stroke-width: calc(3px * var(--k, 1)); stroke-linejoin: round; }
+.m-hub { transition: opacity 0.25s; }
+.m-hub.opaco { opacity: 0.4; }
+.m-hub .anillo { fill: var(--card); stroke: var(--foreground); stroke-width: calc(1.5 * var(--k, 1)); }
+.m-hub .nucleo { fill: var(--foreground); }
+.m-hub.sede .nucleo { fill: var(--accent); }
+.m-hub.activo .anillo { stroke: var(--primary); stroke-width: calc(2.5 * var(--k, 1)); }
+.m-hub text { font-size: calc(10.5px * var(--k, 1)); font-weight: 700; letter-spacing: 0.07em; text-transform: uppercase; fill: var(--foreground); paint-order: stroke; stroke: var(--tierra); stroke-width: calc(3.5px * var(--k, 1)); stroke-linejoin: round; }
+.m-escala .lleno { fill: var(--muted-foreground); }
+.m-escala .vacio { fill: var(--card); stroke: var(--muted-foreground); stroke-width: calc(0.75 * var(--k, 1)); }
+/* Costa con líneas concéntricas, países vecinos, relieve y ríos */
+.m-costa path { fill: none; stroke: var(--primary); stroke-linejoin: round; }
+.m-costa .n1 path { stroke-width: calc(5 * var(--k, 1)); opacity: 0.1; }
+.m-costa .n2 path { stroke-width: calc(12 * var(--k, 1)); opacity: 0.06; }
+.m-costa .n3 path { stroke-width: calc(22 * var(--k, 1)); opacity: 0.035; }
+.m-vecino { fill: var(--vecino); stroke: color-mix(in oklch, var(--foreground) 14%, transparent); stroke-width: calc(0.75 * var(--k, 1)); stroke-dasharray: calc(3 * var(--k, 1)) calc(2.5 * var(--k, 1)); stroke-linejoin: round; }
+.m-alto-c { stop-color: var(--alto); }
+.m-alto-b { stop-color: transparent; }
+.m-nivel { fill: none; stroke: color-mix(in oklch, var(--foreground) 7%, transparent); stroke-width: calc(0.7 * var(--k, 1)); }
+.m-rio { fill: none; stroke: var(--rio); stroke-width: calc(1.3 * var(--k, 1)); stroke-linecap: round; stroke-linejoin: round; }
+.m-region.menor { font-size: calc(8.5px * var(--k, 1)); }
+.m-escala text, .m-norte text { font-size: calc(9px * var(--k, 1)); font-weight: 600; fill: var(--muted-foreground); }
+.m-norte circle { fill: var(--card); stroke: var(--border); filter: drop-shadow(0 2px 4px oklch(0.25 0.05 245 / 0.12)); }
+.m-norte circle.interior { fill: none; stroke-dasharray: 1 2; filter: none; }
+.m-norte path { fill: var(--foreground); }
+.m-norte path.eje { fill: color-mix(in oklch, var(--foreground) 22%, transparent); }
+.m-norte path.eje.claro { fill: color-mix(in oklch, var(--foreground) 12%, transparent); }
+.t-nacional { color: var(--nacional); }
+.t-express { color: var(--express); }
+.t-internacional { color: var(--internacional); }
+.m-ruta { fill: none; stroke: currentColor; stroke-linecap: round; }
+.m-ruta.base { stroke-width: calc(1.75 * var(--k, 1)); opacity: 0.45; transition: stroke-width 0.2s; }
+.m-ruta.base.salida { stroke-dasharray: 5 4; }
+.m-ruta.fondo { stroke: color-mix(in oklch, var(--muted-foreground) 40%, transparent); stroke-width: calc(2 * var(--k, 1)); stroke-dasharray: 3 5; }
+.m-ruta.avance { stroke-width: calc(3.5 * var(--k, 1)); }
+.m-flujo { stroke-width: calc(2.25 * var(--k, 1)); stroke-dasharray: calc(1.5 * var(--k, 1)) calc(10 * var(--k, 1)); animation: flujo 1.4s linear infinite; }
+.m-destino { fill: var(--card); stroke: currentColor; stroke-width: calc(1.75 * var(--k, 1)); }
+.m-salida { font-size: calc(10.5px * var(--k, 1)); font-weight: 650; fill: currentColor; paint-order: stroke; stroke: var(--mapa-mar); stroke-width: calc(3px * var(--k, 1)); }
+.m-marca { transition: opacity 0.25s; }
+.m-marca .punto { fill: currentColor; stroke: var(--card); stroke-width: calc(2.5 * var(--k, 1)); transition: r 0.2s var(--ease-sale); filter: drop-shadow(0 2px 3px oklch(0.2 0.04 245 / 0.3)); }
+.m-marca .pulso-mapa, .m-marca-ruta .pulso-mapa { fill: currentColor; transform-box: fill-box; transform-origin: center; animation: pulso-mapa 2.2s ease-out infinite; }
+.m-marca:focus-visible .punto { stroke: var(--ring); stroke-width: calc(3.5 * var(--k, 1)); }
+.m-marca-ruta .fondo { fill: var(--card); stroke: currentColor; stroke-width: calc(2.5 * var(--k, 1)); filter: drop-shadow(0 3px 6px oklch(0.2 0.04 245 / 0.25)); }
+.m-leyenda { fill: currentColor; stroke: var(--card); stroke-width: calc(1.5 * var(--k, 1)); }
+.m-leyenda-hub { fill: var(--card); stroke: var(--foreground); stroke-width: calc(1.5 * var(--k, 1)); }
+.m-etiqueta circle { fill: var(--card); stroke-width: calc(3 * var(--k, 1)); }
+.m-etiqueta.origen circle { stroke: var(--foreground); }
+.m-etiqueta.destino circle { stroke: currentColor; }
+.m-etiqueta text { font-size: calc(14px * var(--k, 1)); font-weight: 700; fill: var(--foreground); paint-order: stroke; stroke: var(--tierra); stroke-width: calc(4px * var(--k, 1)); stroke-linejoin: round; }
+.m-etiqueta text.sub { font-size: calc(9px * var(--k, 1)); letter-spacing: 0.14em; fill: var(--muted-foreground); stroke: var(--mapa-mar); }
+/* Estela que recorre cada ruta */
+.m-cometa { fill: currentColor; offset-rotate: 0deg; animation: cometa 2.6s cubic-bezier(0.77, 0, 0.175, 1) infinite both; }
+@keyframes cometa { 0% { offset-distance: 0%; opacity: 0; } 12% { opacity: 1; } 85% { opacity: 1; } 100% { offset-distance: 100%; opacity: 0; } }
+/* Señal de radar en las sucursales */
+.m-radar { fill: none; stroke: var(--foreground); stroke-width: calc(1 * var(--k, 1)); transform-box: fill-box; transform-origin: center; opacity: 0; animation: radar 3.2s cubic-bezier(0.23, 1, 0.32, 1) infinite; }
+.m-hub.sede .m-radar { stroke: var(--accent); stroke-width: calc(1.5 * var(--k, 1)); }
+.m-radar.tarde { animation-delay: 1.6s; }
+.m-hub:not(.sede) .m-radar { animation-duration: 4.4s; }
+@keyframes radar { 0% { transform: scale(0.6); opacity: 0.55; } 100% { transform: scale(2.3); opacity: 0; } }
+.m-foco { fill: none; stroke: currentColor; stroke-width: calc(1.5 * var(--k, 1)); stroke-dasharray: calc(3 * var(--k, 1)) calc(3 * var(--k, 1)); transform-box: fill-box; transform-origin: center; animation: girar 8s linear infinite; }
+@keyframes girar { to { transform: rotate(360deg); } }
+@keyframes flujo { to { stroke-dashoffset: -23; } }
+@keyframes pulso-mapa { 0% { transform: scale(1); opacity: 0.45; } 100% { transform: scale(2.6); opacity: 0; } }
+
+/* Acercamiento lento de las fotos de la portada */
+.foto-lenta { animation: foto-lenta 14s cubic-bezier(0.23, 1, 0.32, 1) both; }
+@keyframes foto-lenta { from { transform: scale(1.08); } to { transform: scale(1); } }
+
+/* ---------- Deslizadores del cotizador ---------- */
+.deslizador::-webkit-slider-thumb { appearance: none; width: 22px; height: 22px; border-radius: 9999px; background: var(--card); border: 3px solid var(--acento, var(--primary)); box-shadow: 0 2px 6px oklch(0.2 0.04 245 / 0.25); transition: transform 150ms var(--ease-out); }
+.deslizador::-moz-range-thumb { width: 18px; height: 18px; border-radius: 9999px; background: var(--card); border: 3px solid var(--acento, var(--primary)); box-shadow: 0 2px 6px oklch(0.2 0.04 245 / 0.25); }
+.deslizador:active::-webkit-slider-thumb { transform: scale(1.15); }
+.deslizador:focus-visible { outline: 2px solid var(--ring); outline-offset: 4px; }
+
+/* ---------- Escáner de ingreso ---------- */
+.esc-banda-mueve { animation: banda 0.6s linear infinite; }
+@keyframes banda { to { transform: translateX(-18px); } }
+.esc-laser { animation: laser 0.75s cubic-bezier(0.77, 0, 0.175, 1) infinite alternate; filter: drop-shadow(0 0 4px var(--turquesa)); }
+.esc-laser.rayos { animation-duration: 1.4s; animation-iteration-count: 1; animation-fill-mode: both; filter: drop-shadow(0 0 8px oklch(0.85 0.14 200)); }
+@keyframes laser { from { transform: translateX(0); } to { transform: translateX(158px); } }
+.esc-alerta { animation: alerta 0.9s ease-in-out infinite; }
+@keyframes alerta { 50% { opacity: 0.45; } }
+
+/* ---------- Menús ---------- */
+@keyframes menu-entra { from { opacity: 0; transform: scale(0.96) translateY(-4px); } }
+@keyframes menu-sale { to { opacity: 0; transform: scale(0.97); } }
+
+/* ---------- Escena ilustrada (portada) ---------- */
+@keyframes ola { to { transform: translateX(-120px); } }
+@keyframes nube { from { transform: translateX(-60px); } to { transform: translateX(760px); } }
+@keyframes vuelo { from { offset-distance: 0%; } to { offset-distance: 100%; } }
+@keyframes rodar { from { transform: translateX(-80px); } to { transform: translateX(780px); } }
+@keyframes parpadeo { 50% { opacity: 0.25; } }
+@keyframes pulso { 0% { transform: scale(0.6); opacity: 0.8; } 100% { transform: scale(2.4); opacity: 0; } }
+.esc-ola { animation: ola 6s linear infinite; }
+.esc-ola.lenta { animation-duration: 10s; }
+.esc-nube { animation: nube 48s linear infinite; }
+.esc-avion { offset-rotate: auto; animation: vuelo 14s cubic-bezier(.45,.05,.55,.95) infinite; }
+.esc-camion { animation: rodar 16s linear infinite; }
+.esc-estrella { animation: parpadeo 3s ease-in-out infinite; }
+@keyframes carril { to { transform: translateX(-40px); } }
+@keyframes pasa { to { transform: translateX(-480px); } }
+@keyframes rebote { 50% { transform: translateY(-2px); } }
+@keyframes velocidad { 0% { transform: translateX(30px); opacity: 0; } 30% { opacity: 0.6; } 100% { transform: translateX(-40px); opacity: 0; } }
+@keyframes giro { to { transform: rotate(360deg); } }
+@keyframes latido { 0% { transform: scale(1); opacity: 0.6; } 100% { transform: scale(2.8); opacity: 0; } }
+.esc-carril { animation: carril 0.9s linear infinite; }
+.esc-carril.rapida { animation-duration: 0.45s; }
+.esc-pasa { animation: pasa 14s linear infinite; }
+.esc-rebote { animation: rebote 0.6s ease-in-out infinite; }
+.esc-rebote.rapida { animation-duration: 0.35s; }
+.esc-rebote.lento { animation-duration: 3.2s; }
+.esc-velocidad { animation: velocidad 0.7s linear infinite; }
+.esc-reloj { animation: giro 3s linear infinite; transform-origin: 0 0; }
+.esc-latido { transform-box: fill-box; transform-origin: center; animation: latido 2s ease-out infinite; }
+.pulso::after { content: ""; position: absolute; inset: 0; border-radius: 9999px; background: currentColor; animation: pulso 1.8s ease-out infinite; }
+
+@media (prefers-reduced-motion: reduce) {
+  /* Menos movimiento no es cero: se quitan desplazamientos y bucles, pero los fundidos siguen. */
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; }
+  *, *::before, *::after { transition-property: opacity, color, background-color, border-color, box-shadow !important; }
+  .esc-avion { offset-distance: 55%; }
+  .esc-camion { transform: translateX(260px); }
+}

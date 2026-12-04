@@ -10,6 +10,11 @@ from __future__ import annotations
 
 import asyncio
 import itertools
+import os
+import random
+import secrets
+import time
+from collections import deque
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from decimal import Decimal, InvalidOperation
@@ -21,6 +26,8 @@ from zyntra.envios import Envio
 from zyntra.estados import NombreEstado
 from zyntra.eventos import BusEventos, CambioEstado, Suscriptor
 from zyntra.gestor import GestorEnvios
+from zyntra.inspeccion import (ARTICULOS_RESTRINGIDOS, LIMITE_LADO_CM, LIMITE_PESO_KG,
+                               ControlIngreso, Inspeccion, Lectura)
 from zyntra.notificadores import NotificadorCliente, PanelRastreo, TransmisorEnVivo
 from zyntra.tarifas import MONEDA, TipoEnvio, cargar_tarifas
 
@@ -44,6 +51,26 @@ BODEGAS = [
     Bodega(id_punto=11, nombre="Centro de distribución San Pedro Sula",
            direccion="Bulevar del Norte", ciudad="San Pedro Sula", capacidad_maxima=5000),
 ]
+# Cuentas del personal. Las contraseñas de demostración se pueden cambiar con
+# las variables de entorno ZYNTRA_CLAVE_ADMIN y ZYNTRA_CLAVE_MOSTRADOR.
+CUENTAS = [
+    ("admin@zyntra.hn", "Sofía Andrade", Rol.ADMINISTRADOR, 0, "ZYNTRA_CLAVE_ADMIN", "zyntra-admin"),
+    ("mostrador@zyntra.hn", "Daniel Castro", Rol.EMPLEADO_SUCURSAL, 0, "ZYNTRA_CLAVE_MOSTRADOR",
+     "zyntra-mostrador"),
+]
+DURACION_SESION_S = 8 * 3600
+INACTIVIDAD_S = 30 * 60
+INTENTOS_MAXIMOS = 5
+BLOQUEO_S = 60
+
+# Lo que mide el escáner simulado según el tamaño del paquete (peso kg, lados cm).
+TAMANOS = {
+    "sobre": ((0.1, 0.6), (2, 4), (22, 26), (30, 35)),
+    "pequeno": ((0.5, 3), (8, 18), (15, 25), (20, 32)),
+    "mediano": ((3, 10), (20, 35), (25, 40), (35, 50)),
+    "grande": ((10, 28), (35, 55), (40, 60), (50, 75)),
+}
+
 REPARTIDOR = Empleado(id_usuario=900, nombre="Luis Martínez", email="luis@zyntra.hn",
                       sucursal=SUCURSALES[0], rol=Rol.REPARTIDOR)
 
@@ -70,6 +97,14 @@ class DatosInvalidos(ValueError):
     """Los datos del formulario no se pueden convertir a objetos del dominio."""
 
 
+class SinAcceso(PermissionError):
+    """Falta iniciar sesión o la sesión venció (HTTP 401)."""
+
+
+class SinPermiso(SinAcceso):
+    """Hay sesión, pero el rol no permite la acción (HTTP 403)."""
+
+
 class NotificadorSMS(Suscriptor):
     """Servicio de SMS simulado. Desde la pantalla «Sistema» se puede «tirar»
     para ver en vivo los reintentos, la cola de fallidos y el circuit breaker."""
@@ -92,6 +127,31 @@ class NotificadorSMS(Suscriptor):
 class Metadatos:
     creado: datetime
     simulando: bool = False
+    canal: str = "mostrador"          # «mostrador» (lo registra un empleado) o «autoservicio»
+    atendido_por: Optional[str] = None
+    escaneos: tuple[str, ...] = ()
+
+
+@dataclass
+class Sesion:
+    empleado: Empleado
+    vence: float                       # vencimiento absoluto (8 h)
+    ultimo_uso: float = 0.0            # para cerrar la sesión tras 30 min sin uso
+
+
+@dataclass
+class EntradaBitacora:
+    hora: datetime
+    usuario: str
+    accion: str
+    detalle: str
+    ip: str = ""
+    exito: bool = True
+
+    def como_dict(self) -> dict:
+        return {"hora": self.hora.isoformat(timespec="seconds"), "usuario": self.usuario,
+                "accion": self.accion, "detalle": self.detalle, "ip": self.ip,
+                "exito": self.exito}
 
 
 def _decimal(valor: Any, campo: str) -> Decimal:
@@ -152,6 +212,20 @@ class ServicioZyntra:
         self._clientes = itertools.count(1)
         self._meta: dict[str, Metadatos] = {}
         self._tareas: set[asyncio.Task] = set()
+        self.control = ControlIngreso()
+        self._inspecciones: dict[str, Inspeccion] = {}
+        self._usadas: set[str] = set()
+        self._escaneos = itertools.count(1)
+        self._azar = random.Random()
+        self.empleados: dict[str, Empleado] = {}
+        for i, (email, nombre, rol, sucursal, variable, clave) in enumerate(CUENTAS, start=1):
+            empleado = Empleado(id_usuario=100 + i, nombre=nombre, email=email,
+                                sucursal=SUCURSALES[sucursal], rol=rol)
+            empleado.establecer_contrasena(os.environ.get(variable) or clave)
+            self.empleados[email] = empleado
+        self._sesiones: dict[str, Sesion] = {}
+        self._fallos: dict[str, tuple[int, float]] = {}
+        self.bitacora: deque[EntradaBitacora] = deque(maxlen=300)
 
     # ---- Ciclo de vida ----
     async def iniciar(self, con_ejemplos: bool = True) -> None:
@@ -169,14 +243,141 @@ class ServicioZyntra:
     def catalogo(self) -> dict:
         return {
             "moneda": MONEDA,
-            "sucursales": [{"id": s.id_punto, "nombre": s.nombre, "ciudad": s.ciudad}
+            "sucursales": [{"id": s.id_punto, "nombre": s.nombre, "ciudad": s.ciudad,
+                            "direccion": s.direccion}
                            for s in SUCURSALES],
             "tipos": [{"id": t.value, "fija": _monto(tar.fija), "por_kg": _monto(tar.por_kg),
                        "tasa_seguro": str(tar.tasa_seguro),
                        "recargo_fragil": _monto(tar.recargo_fragil)}
                       for t, tar in self.tarifas.items()],
             "estados": [e.value for e in NombreEstado],
+            "restringidos": [{"nombre": a.nombre, "motivo": a.motivo} for a in ARTICULOS_RESTRINGIDOS],
+            "limites": {"peso_kg": str(LIMITE_PESO_KG), "lado_cm": str(LIMITE_LADO_CM)},
+            "tamanos": list(TAMANOS),
         }
+
+    # ---- Sesiones del personal ----
+    def iniciar_sesion(self, email: str, contrasena: str, ip: str = "") -> dict:
+        email = email.strip().lower()
+        fallos, desde = self._fallos.get(email, (0, 0.0))
+        if fallos >= INTENTOS_MAXIMOS and time.monotonic() - desde < BLOQUEO_S:
+            self.anotar(email, "inicio de sesión", "rechazado: cuenta en espera", ip, False)
+            raise SinAcceso("Demasiados intentos. Espere un minuto y vuelva a probar.")
+        empleado = self.empleados.get(email)
+        # Si el correo no existe se calcula igual un hash, para no revelar por el
+        # tiempo de respuesta qué correos existen.
+        valido = empleado.autenticar(contrasena) if empleado else _SEÑUELO.autenticar(contrasena) and False
+        if not valido:
+            fallos = fallos + 1 if fallos < INTENTOS_MAXIMOS else 1
+            self._fallos[email] = (fallos, time.monotonic())
+            detalle = ("contraseña o correo incorrectos" if fallos < INTENTOS_MAXIMOS
+                       else f"{INTENTOS_MAXIMOS} intentos fallidos: espera de {BLOQUEO_S} s")
+            self.anotar(email, "inicio de sesión", detalle, ip, False)
+            raise SinAcceso("El correo o la contraseña no coinciden.")
+        self._fallos.pop(email, None)
+        token = secrets.token_urlsafe(32)
+        ahora = time.monotonic()
+        self._sesiones[token] = Sesion(empleado, ahora + DURACION_SESION_S, ahora)
+        self.anotar(empleado.email, "inicio de sesión", f"rol {empleado.rol.value}", ip)
+        return {"token": token, **self._perfil(empleado)}
+
+    def empleado_de(self, token: Optional[str], rol: Optional[Rol] = None, ip: str = "") -> Empleado:
+        sesion = self._sesiones.get(token or "")
+        ahora = time.monotonic()
+        if not sesion or sesion.vence < ahora or ahora - sesion.ultimo_uso > INACTIVIDAD_S:
+            self._sesiones.pop(token or "", None)
+            raise SinAcceso("Inicie sesión para continuar.")
+        sesion.ultimo_uso = ahora
+        if rol and sesion.empleado.rol is not rol:
+            self.anotar(sesion.empleado.email, "acceso denegado", f"requiere rol {rol.value}",
+                           ip, False)
+            raise SinPermiso(f"Esta acción es solo para el rol {rol.value}.")
+        return sesion.empleado
+
+    def cerrar_sesion(self, token: Optional[str], ip: str = "") -> None:
+        sesion = self._sesiones.pop(token or "", None)
+        if sesion:
+            self.anotar(sesion.empleado.email, "cierre de sesión", "", ip)
+
+    def anotar(self, usuario: str, accion: str, detalle: str, ip: str = "",
+               exito: bool = True) -> None:
+        """Agrega una línea a la bitácora de seguridad (la más reciente primero)."""
+        self.bitacora.appendleft(EntradaBitacora(datetime.now(), usuario, accion, detalle,
+                                                 ip, exito))
+
+    @staticmethod
+    def _perfil(empleado: Empleado) -> dict:
+        return {"nombre": empleado.nombre, "email": empleado.email, "rol": empleado.rol.value,
+                "sucursal": {"id": empleado.sucursal.id_punto, "nombre": empleado.sucursal.nombre}}
+
+    # ---- Escáner de ingreso a bodega ----
+    def escanear(self, datos: dict) -> dict:
+        """Pasa un paquete por el escáner (simulado): mide, toma rayos X e inspecciona.
+
+        Un escáner real enviaría su lectura en «lectura»; la simulación la genera
+        según el tamaño elegido. «simular_hallazgo» hace que los rayos X detecten
+        un artículo restringido, para poder mostrar un rechazo."""
+        contenido = str(datos.get("contenido") or "")
+        if datos.get("lectura"):
+            l = datos["lectura"]
+            try:
+                lectura = Lectura(peso_kg=_decimal(l.get("peso_kg"), "peso"),
+                                  alto_cm=_decimal(l.get("alto_cm"), "alto"),
+                                  ancho_cm=_decimal(l.get("ancho_cm"), "ancho"),
+                                  largo_cm=_decimal(l.get("largo_cm"), "largo"))
+            except ValueError as error:
+                raise DatosInvalidos(_texto_campo(error)) from None
+        else:
+            rangos = TAMANOS.get(str(datos.get("tamano") or ""))
+            if not rangos:
+                raise DatosInvalidos("Elija el tamaño del paquete")
+            (p0, p1), *lados = rangos
+            lectura = Lectura(peso_kg=Decimal(str(round(self._azar.uniform(p0, p1), 2))),
+                              alto_cm=Decimal(self._azar.randint(*lados[0])),
+                              ancho_cm=Decimal(self._azar.randint(*lados[1])),
+                              largo_cm=Decimal(self._azar.randint(*lados[2])))
+        detectados: tuple[str, ...] = ()
+        if datos.get("simular_hallazgo"):
+            detectados = (self._azar.choice([a.nombre for a in ARTICULOS_RESTRINGIDOS[2:6]]),)
+        try:
+            inspeccion = self.control.inspeccionar(f"ESC-{next(self._escaneos):05d}", contenido,
+                                                   lectura, detectados)
+        except ValueError as error:
+            raise DatosInvalidos(str(error)) from None
+        self._inspecciones[inspeccion.id] = inspeccion
+        return self._inspeccion(inspeccion)
+
+    @staticmethod
+    def _inspeccion(i: Inspeccion) -> dict:
+        l = i.lectura
+        paquete_prueba = Paquete(peso_kg=l.peso_kg, alto_cm=l.alto_cm, ancho_cm=l.ancho_cm,
+                                 largo_cm=l.largo_cm, contenido=i.contenido_declarado or "-")
+        return {"id": i.id, "aprobada": i.aprobada, "contenido": i.contenido_declarado,
+                "peso_kg": str(l.peso_kg), "alto_cm": str(l.alto_cm), "ancho_cm": str(l.ancho_cm),
+                "largo_cm": str(l.largo_cm),
+                "peso_volumetrico_kg": str(paquete_prueba.peso_volumetrico_kg.quantize(Decimal("0.01"))),
+                "peso_facturable_kg": str(paquete_prueba.peso_facturable_kg.quantize(Decimal("0.01"))),
+                "hallazgos": [{"articulo": h.articulo, "origen": h.origen, "detalle": h.detalle}
+                              for h in i.hallazgos],
+                "hora": i.momento.isoformat(timespec="seconds")}
+
+    def _paquetes_escaneados(self, escaneos: Any) -> tuple[list[Paquete], tuple[str, ...]]:
+        if not escaneos:
+            raise DatosInvalidos("Cada paquete debe pasar por el escáner antes de registrarse")
+        paquetes, ids = [], []
+        for i, e in enumerate(escaneos, start=1):
+            inspeccion = self._inspecciones.get(str((e or {}).get("id") or ""))
+            if not inspeccion:
+                raise DatosInvalidos(f"Paquete {i}: no se encontró su escaneo")
+            if inspeccion.id in self._usadas or inspeccion.id in ids:
+                raise DatosInvalidos(f"Paquete {i}: ese escaneo ya se usó en otro envío")
+            try:
+                paquetes.append(inspeccion.paquete(_decimal(e.get("valor_declarado"), "valor declarado"),
+                                                   bool(e.get("fragil"))))
+            except ValueError as error:
+                raise DatosInvalidos(f"Paquete {i}: {_texto_campo(error)}") from None
+            ids.append(inspeccion.id)
+        return paquetes, tuple(ids)
 
     # ---- Cotizar y registrar (Factory Method + Decorator) ----
     def _armar(self, datos: dict, numero_guia: str, cliente: Cliente,
@@ -186,7 +387,7 @@ class ServicioZyntra:
         except ValueError:
             raise DatosInvalidos("Elija el tipo de envío") from None
         sucursal = self._sucursal(datos.get("sucursal_origen"))
-        paquetes = _paquetes(datos.get("paquetes"))
+        paquetes = _paquetes(datos.get("paquetes")) if datos.get("paquetes") else []
         extra: dict[str, Any] = {}
         if tipo is TipoEnvio.INTERNACIONAL:
             extra["pais_destino"] = str(datos.get("pais_destino") or "")
@@ -211,16 +412,33 @@ class ServicioZyntra:
             raise DatosInvalidos(str(error)) from None
         return self._costo(envio)
 
-    def registrar(self, datos: dict) -> dict:
+    def registrar(self, datos: dict, empleado: Optional[Empleado] = None) -> dict:
+        """Registra un envío cuyos paquetes ya pasaron por el escáner.
+
+        Con un empleado es un registro en mostrador; sin él, el cliente lo hizo
+        solo en el autoservicio de la sucursal."""
+        paquetes, ids = self._paquetes_escaneados(datos.get("escaneos"))
+        if empleado and not datos.get("sucursal_origen"):
+            datos = {**datos, "sucursal_origen": empleado.sucursal.id_punto}
+        meta = Metadatos(creado=datetime.now(), canal="mostrador" if empleado else "autoservicio",
+                         atendido_por=empleado.nombre if empleado else None, escaneos=ids)
+        guia = self._registrar(datos, paquetes, meta)
+        self._usadas.update(ids)
+        return self.detalle(guia) if empleado else self.rastreo_publico(guia)
+
+    def _registrar(self, datos: dict, paquetes: Optional[list[Paquete]] = None,
+                   meta: Optional[Metadatos] = None) -> str:
         cliente = self._cliente(datos.get("cliente") or {})
         guia = f"ZYN-{next(self._guias):08d}"
         tipo, armado = self._armar(datos, guia, cliente, f"POL-{next(self._polizas)}")
+        if paquetes is not None:
+            armado["paquetes"] = paquetes
         try:
-            envio = self.gestor.registrar_envio(tipo, **armado)
+            self.gestor.registrar_envio(tipo, **armado)
         except (ValueError, TypeError) as error:
             raise DatosInvalidos(str(error)) from None
-        self._meta[guia] = Metadatos(creado=datetime.now())
-        return self.detalle(guia)
+        self._meta[guia] = meta or Metadatos(creado=datetime.now())
+        return guia
 
     # ---- Consultar ----
     def listar(self) -> list[dict]:
@@ -249,7 +467,22 @@ class ServicioZyntra:
             siguientes=[e.value for e in NombreEstado if envio.puede_ir_a(e)],
             notificaciones=[m for d, m in self.correo.enviados
                             if d == envio.cliente.email and envio.numero_guia in m],
+            canal=meta.canal if (meta := self._meta.get(envio.numero_guia)) else "mostrador",
+            atendido_por=meta.atendido_por if meta else None,
+            escaneos=[self._inspeccion(self._inspecciones[i]) for i in (meta.escaneos if meta else ())
+                      if i in self._inspecciones],
         )
+        return datos
+
+    def rastreo_publico(self, numero_guia: str) -> dict:
+        """Lo que ve el cliente con su número de guía: sin datos de contacto."""
+        datos = self.detalle(numero_guia)
+        nombre = datos["cliente"]["nombre"].split()
+        datos["cliente_nombre"] = " ".join([nombre[0]] + [f"{n[0]}." for n in nombre[1:2]])
+        datos["cliente"] = {"nombre": datos["cliente_nombre"], "email": "", "telefono": ""}
+        datos.update(poliza=None, siguientes=[], escaneos=[], atendido_por=None)
+        for registro in datos["rastreo"]:
+            registro["responsable"] = None
         return datos
 
     # ---- Mover (State + Observer) ----
@@ -402,7 +635,7 @@ class ServicioZyntra:
              [NombreEstado.EN_TRANSITO, NombreEstado.EN_REPARTO, NombreEstado.ENTREGADO]),
         ]
         for n, (datos, pasos) in enumerate(ejemplos):
-            guia = self.registrar(datos)["guia"]
+            guia = self._registrar(datos)
             envio = self.gestor.obtener(guia)
             inicio = ahora - timedelta(hours=26 - n * 5)
             # Solo para los ejemplos: se adelanta la hora de recepción para que
@@ -416,3 +649,9 @@ class ServicioZyntra:
                 envio.cambiar_estado(destino, descripcion=textos.get(destino, ""),
                                      momento=inicio + timedelta(hours=3 * i),
                                      **self._detalles(envio, destino))
+
+
+# Usuario sin acceso, solo para gastar el mismo tiempo cuando el correo no existe.
+_SEÑUELO = Empleado(id_usuario=0, nombre="", email="", sucursal=SUCURSALES[0],
+                    rol=Rol.EMPLEADO_SUCURSAL)
+_SEÑUELO.establecer_contrasena(secrets.token_urlsafe(16))
