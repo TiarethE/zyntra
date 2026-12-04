@@ -9,6 +9,10 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). V
 - Autoservicio en sucursal (`#/autoservicio`): el cliente elige tipo y destino, declara el contenido, pasa el paquete por el escáner y recibe guía y etiqueta.
 - Control de ingreso a bodega (`zyntra/inspeccion.py`): ningún envío se registra sin un escaneo aprobado. Se cobra con el peso y las medidas del escáner y se rechazan artículos restringidos y paquetes fuera de límites. Diagrama `12_ingreso_bodega.puml`.
 - Rastreo público (`/api/rastreo/{guia}`) sin datos de contacto; en vivo, cada cliente recibe solo los cambios de su guía.
+- Seguridad para la entrega final: cabeceras `Content-Security-Policy`, `X-Frame-Options`, `nosniff`, `Referrer-Policy` y `Cache-Control: no-store` en la API; límite de 64 KB por petición (413); la sesión vence tras 30 minutos sin uso; 403 cuando el rol no alcanza; hash señuelo para correos desconocidos.
+- Bitácora de seguridad (`GET /api/bitacora`, solo administrador) con inicios de sesión, fallos, accesos denegados y acciones del personal; se ve en la pantalla Sistema.
+- Pruebas `tests/test_seguridad.py` (13).
+- Diagramas UML de tiempo real, disponibilidad y seguridad: `13_secuencia_respuesta`, `14_recuperacion_outbox`, `15_despliegue`, `16_seguridad_sesion`.
 
 ### Cambiado
 - Fotos reales en lugar de ilustraciones animadas: portada (camión en una carretera entre campos verdes, repartidor en moto, barco de contenedores), tarjetas de tipo de envío, «Dos formas de dejar su paquete», bienvenida del autoservicio y rastreo. La pantalla de acceso del personal vuelve a su fondo oscuro sin foto y ahora empieza con un bloque grande «¿Es cliente?» con botones para rastrear, cotizar y volver al inicio. Son fotos gratuitas de Unsplash guardadas en `web/public/fotos/` (WebP, 640 y 1600 px), así que el sitio sigue sin depender de internet; los créditos están en el pie de página.
@@ -26,6 +30,8 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). V
 - Logo nuevo: una cinta de empaque que se dobla en Z (turquesa arriba, pliegue en sombra, naranja abajo) y termina en una flecha de entrega. Reemplaza la Z con estrella.
 
 ### Corregido
+- El tema guardado se aplica desde `tema.js` en lugar de un script dentro del HTML, para cumplir la política de seguridad.
+- `requirements.txt` limita `opentelemetry-api` a menos de 1.46, que rompe FastAPI 0.165 al importarse.
 - Interfaz web: `requirements.txt` incluye `websockets`. Sin esa librería uvicorn rechazaba `/ws`, la pantalla se quedaba en «Reconectando…» y no llegaban cambios en vivo.
 
 ### Cambiado

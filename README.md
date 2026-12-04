@@ -10,7 +10,7 @@ Requiere Python 3.11 o superior. El núcleo no usa librerías externas; la inter
 
 ```bash
 python -m zyntra.demo        # demostración de punta a punta
-python -m unittest -v        # 108 pruebas automáticas
+python -m unittest -v        # 121 pruebas automáticas
 ```
 
 ## Interfaz web
@@ -51,6 +51,18 @@ La aplicación tiene tres partes:
 | `mostrador@zyntra.hn` | Empleado de sucursal | `zyntra-mostrador` | `ZYNTRA_CLAVE_MOSTRADOR` |
 
 La sesión dura 8 horas y se borra al cerrar la pestaña. Tras 5 contraseñas incorrectas, la cuenta espera un minuto.
+
+**Seguridad.** Lo que protege al sistema y la prueba que lo comprueba (`tests/test_seguridad.py`):
+
+| Protección | Cómo funciona |
+| --- | --- |
+| Contraseñas | Se guardan como hash PBKDF2-SHA256 con sal y se comparan en tiempo constante. Si el correo no existe se calcula igual un hash señuelo y el mensaje es el mismo, para no revelar qué correos existen. |
+| Sesión | Token aleatorio de 32 bytes en la cabecera `Authorization: Bearer`. Vence a las 8 horas o tras 30 minutos sin uso. |
+| Roles | Sin sesión: 401. Con sesión pero sin el rol: 403 (por ejemplo, el mostrador no puede tirar el SMS ni ver la bitácora). |
+| Fuerza bruta | 5 contraseñas incorrectas seguidas ponen la cuenta en espera 60 segundos. |
+| Cabeceras | `Content-Security-Policy` sin scripts en línea, `X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy: no-referrer`; la API responde `Cache-Control: no-store`. |
+| Tamaño | Peticiones de más de 64 KB se rechazan con 413. |
+| Bitácora | Inicios de sesión, fallos, accesos denegados y cada acción del personal quedan con hora, usuario e IP. El administrador la ve en Sistema; nunca guarda contraseñas. |
 
 | Pantalla del personal | Qué hace | Patrón que muestra |
 | --- | --- | --- |
@@ -129,6 +141,8 @@ docs/uml/                Diagramas UML (PlantUML) e imágenes en docs/uml/img
 ## Diagramas
 
 Los diagramas de `docs/uml` se escribieron a partir del código. La prueba `tests/test_diagramas.py` comprueba que cada clase, atributo y método dibujado existe en el código, y que toda clase de `zyntra` aparece en algún diagrama. Si el código cambia y el diagrama no, la prueba falla.
+
+Para la entrega final se agregaron diagramas de tiempo real, disponibilidad y seguridad: `13_secuencia_respuesta` (un cambio de estado con el SMS caído), `14_recuperacion_outbox` (reenvío tras un reinicio), `15_despliegue` (nodos, capas y servicios externos) y `16_seguridad_sesion` (inicio de sesión, roles y bloqueo).
 
 ## Versiones
 

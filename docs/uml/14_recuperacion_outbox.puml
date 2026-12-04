@@ -1,0 +1,28 @@
+@startuml recuperacion_outbox
+!include estilo.iuml
+title Disponibilidad: recuperación de avisos tras un reinicio (outbox)
+skinparam ParticipantBackgroundColor #F7F8FA
+skinparam ParticipantBorderColor #3B4252
+autonumber
+
+participant "Proceso\nnuevo" as P
+participant "BusEventos" as B
+database "Outbox\n(JSON Lines)" as O
+queue "Colas de los\n4 trabajadores" as Q
+participant "Suscriptor\nque no lo recibió" as S
+
+note over P, O : El proceso anterior se cayó con avisos guardados\nen disco pero sin entregar a todos los suscriptores.
+P -> B : iniciar()
+B -> O : pendientes(nombres de suscriptores)
+O --> B : [(evento, {suscriptores que faltan})]
+B -> O : compactar()  (borra lo ya entregado)
+loop por cada evento pendiente
+  B -> Q : _encolar(evento, destinos = solo los que faltan)
+end
+B -> B : crea 4 tareas _trabajar(cola)
+Q -> B : evento
+B -> S : recibir(evento)
+S --> B : ok
+B -> O : marcar_entregado(evento, suscriptor)
+note right of S : Quien ya lo había recibido\nno recibe un aviso repetido.
+@enduml

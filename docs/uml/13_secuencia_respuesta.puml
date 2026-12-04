@@ -1,0 +1,54 @@
+@startuml secuencia_respuesta
+!include estilo.iuml
+title Respuesta en tiempo real: un cambio de estado con el SMS caído
+skinparam SequenceLifeLineBorderColor #9AA3B2
+skinparam ParticipantBackgroundColor #F7F8FA
+skinparam ParticipantBorderColor #3B4252
+autonumber
+
+actor "Empleado" as U
+participant "API\n(app.py)" as API
+participant "GestorEnvios" as G
+participant "Envio\n(State)" as E
+participant "BusEventos" as B
+database "Outbox\n(disco)" as O
+queue "Cola del\ntrabajador\ncrc32(guía) % 4" as Q
+participant "NotificadorCliente" as NC
+participant "NotificadorSMS" as SMS
+participant "CircuitBreaker\n(del SMS)" as CB
+participant "TransmisorEnVivo" as T
+participant "Navegador\n(WebSocket)" as W
+
+U -> API : POST /api/envios/{guia}/estado
+API -> G : cambiar_estado(guia, destino)
+G -> E : cambiar_estado(destino)\n(candado por guía)
+E --> G : CambioEstado
+G -> B : publicar(evento)
+B -> O : guardar(evento)
+B -> Q : put_nowait(evento)
+note right of B : publicar() no espera:\nla API responde enseguida
+API --> U : 200 (nuevo estado)
+
+Q -> B : trabajador toma el evento
+par todos los suscriptores a la vez
+  B -> NC : recibir(evento)  [límite 2 s]
+  NC --> B : ok
+  B -> O : marcar_entregado(evento, "notificador de clientes")
+else
+  B -> CB : permite_llamada()?
+  CB --> B : sí (cerrado)
+  B -> SMS : recibir(evento)
+  SMS --> B : ConnectionError
+  loop hasta 3 reintentos, espera 0.1 s, 0.2 s, 0.4 s
+    B -> SMS : recibir(evento)
+    SMS --> B : ConnectionError
+  end
+  B -> CB : registrar_fallo()
+  note right of CB : a los 5 fallos seguidos\nse abre por 30 s
+  B -> B : cola_fallidos.append(EventoFallido)
+else
+  B -> T : recibir(evento)
+  T -> W : send_json(cambio)
+  W -> W : repinta sin recargar
+end
+@enduml
