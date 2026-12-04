@@ -1,0 +1,47 @@
+@startuml ingreso_bodega
+!include estilo.iuml
+title Control de ingreso a bodega (inspeccion.py)
+skinparam linetype polyline
+
+class ControlIngreso {
+  +inspeccionar(id_inspeccion : str, contenido_declarado : str, lectura : Lectura, detectados_rayos_x : tuple) : Inspeccion
+}
+class Lectura {
+  +peso_kg : Decimal
+  +alto_cm : Decimal
+  +ancho_cm : Decimal
+  +largo_cm : Decimal
+}
+class Inspeccion {
+  +id : str
+  +contenido_declarado : str
+  +lectura : Lectura
+  +hallazgos : tuple[Hallazgo]
+  +momento : datetime
+  --
+  +aprobada : bool
+  +paquete(valor_declarado : Decimal, fragil : bool) : Paquete
+}
+class Hallazgo {
+  +articulo : str
+  +origen : str
+  +detalle : str
+}
+class ArticuloRestringido {
+  +nombre : str
+  +motivo : str
+  +claves : tuple[str]
+}
+class Paquete
+
+ControlIngreso ..> ArticuloRestringido : compara la declaración\ny los rayos X
+ControlIngreso ..> Inspeccion : crea
+Inspeccion *-- Lectura : del escáner
+Inspeccion *-- "0..*" Hallazgo
+Inspeccion ..> Paquete : solo si está aprobada
+note bottom of Inspeccion
+  Sin una inspección aprobada no se puede
+  registrar el envío: el peso y las medidas
+  que se cobran vienen del escáner.
+end note
+@enduml

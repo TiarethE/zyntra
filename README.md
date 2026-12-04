@@ -10,7 +10,7 @@ Requiere Python 3.11 o superior. El núcleo no usa librerías externas; la inter
 
 ```bash
 python -m zyntra.demo        # demostración de punta a punta
-python -m unittest -v        # 90 pruebas automáticas
+python -m unittest -v        # 108 pruebas automáticas
 ```
 
 ## Interfaz web
@@ -31,15 +31,49 @@ python -m interfaz
 
 Se abre el navegador en http://127.0.0.1:8000. Para detenerla, presione `Ctrl+C` en la terminal.
 
-| Pantalla | Qué hace | Patrón que muestra |
-| --- | --- | --- |
-| Panel | Envíos, indicadores y movimientos en vivo | Observer |
-| Nuevo envío | Formulario con cotización en lempiras mientras se llena | Factory Method, Decorator |
-| Rastrear | Vista del cliente; se actualiza sola | Observer |
-| Detalle del envío | Solo ofrece los cambios de estado válidos; «Simular recorrido» lo mueve solo | State |
-| Sistema | Métricas, circuitos y cola de fallidos; permite simular la caída del SMS | Módulo de respuesta |
+La aplicación tiene tres partes:
 
-El interruptor «Mostrar patrones» de la barra lateral marca en cada pantalla qué patrón está trabajando. Los datos viven en memoria: al reiniciar vuelven los cuatro envíos de ejemplo. El código está en `interfaz/` (`servicio.py` traduce la pantalla al dominio, `app.py` es la API y `estatico/` la página).
+| Parte | Dirección | Para quién | Qué hace |
+| --- | --- | --- | --- |
+| Sitio de clientes | `#/inicio` | Público | Tipos de envío, cómo funciona, artículos que no se pueden enviar, sucursales, cotización en línea (`#/cotizar`) y rastreo por número de guía (`#/rastrear`). No muestra datos de otros clientes. |
+| Autoservicio | `#/autoservicio` (o `#/autoservicio/2` para otra sucursal) | Cliente en la sucursal | Pantalla táctil: elige tipo y destino, declara el contenido, pasa el paquete por el escáner, escribe sus datos y recibe la guía y la etiqueta. |
+| Área del personal | `#/admin` | Empleados con sesión | Panel de operaciones (mapa, envíos, actividad en vivo), recepción en mostrador con escáner, detalle de cada envío con su máquina de estados, y monitor del sistema. |
+
+**Escáner de ingreso a bodega.** Ningún envío se registra sin que su paquete pase por el escáner (`zyntra/inspeccion.py`). El escáner da el peso y las medidas reales, con las que se cobra, y toma rayos X. `ControlIngreso` rechaza el paquete si la declaración o los rayos X muestran un artículo restringido (explosivos, armas, inflamables, aerosoles, baterías de litio sueltas, químicos, drogas) o si pasa de 70 kg o de 150 cm por lado. En esta versión el escáner es simulado: genera la lectura según el tamaño elegido, y el interruptor «Demostración» hace que los rayos X encuentren algo prohibido.
+
+**Fotos.** Las fotos del sitio son de Unsplash (licencia gratuita, permite uso comercial) y están en `web/public/fotos/`. Fotógrafos: Artem Balashevsky, Maksym Tymchyk, Venti Views, Bench Accounting, David Pisnoy y CHUTTERSNAP. Los créditos también aparecen en el pie de página.
+
+**Cuentas de demostración del personal.** La contraseña se puede cambiar con la variable de entorno indicada; si no se define, se usa la de demostración.
+
+| Correo | Rol | Contraseña de demostración | Variable de entorno |
+| --- | --- | --- | --- |
+| `admin@zyntra.hn` | Administrador (puede simular la caída del SMS y reprocesar avisos) | `zyntra-admin` | `ZYNTRA_CLAVE_ADMIN` |
+| `mostrador@zyntra.hn` | Empleado de sucursal | `zyntra-mostrador` | `ZYNTRA_CLAVE_MOSTRADOR` |
+
+La sesión dura 8 horas y se borra al cerrar la pestaña. Tras 5 contraseñas incorrectas, la cuenta espera un minuto.
+
+| Pantalla del personal | Qué hace | Patrón que muestra |
+| --- | --- | --- |
+| Panel | Indicadores, mapa de la red con cada envío en camino, lista de envíos con menú de acciones y movimientos en vivo | Observer |
+| Recepción | Asistente de cuatro pasos; en el tercero cada paquete pasa por el escáner y la cotización apila las capas del costo | Factory Method, Decorator |
+| Detalle del envío | Diagrama vivo de la máquina de estados; muestra si se registró en mostrador o en autoservicio y el escaneo de cada paquete | State |
+| Sistema | Diagrama del bus donde cada aviso viaja a sus suscriptores; métricas, circuitos y cola de fallidos | Módulo de respuesta |
+
+En el área del personal, la opción «Mostrar patrones» del menú de la cuenta marca en cada pantalla qué patrón está trabajando y explica cómo. Tiene tema claro y oscuro, funciona en el teléfono y respeta la opción de reducir movimiento del sistema. Los datos viven en memoria: al reiniciar vuelven los cuatro envíos de ejemplo.
+
+El código está en `interfaz/` (`servicio.py` traduce la pantalla al dominio y `app.py` es la API) y en `web/`, la página (React, TypeScript, Tailwind CSS, componentes al estilo shadcn/ui y Motion). La página ya compilada vive en `interfaz/estatico/`, así que `python -m interfaz` no necesita Node.
+
+### Cambiar la página
+
+Requiere Node 20 o superior. Con `python -m interfaz` corriendo en otra terminal:
+
+```bash
+cd web
+npm install
+npm run dev
+```
+
+`npm run dev` abre una versión que se recarga sola al guardar y le pide los datos al servidor de Python. Al terminar, `npm run build` compila la página a `interfaz/estatico/`; esa carpeta se sube al repositorio junto con el código.
 
 ## Patrones de diseño
 
@@ -86,7 +120,8 @@ zyntra/
   notificadores.py       Observadores concretos
   gestor.py              Capa de aplicación que une los patrones
   demo.py                Demostración
-interfaz/                Interfaz web (FastAPI + HTML, sin internet)
+interfaz/                API web (FastAPI) y página compilada, sin internet
+web/                     Código de la página (React + Tailwind)
 tests/                   Pruebas automáticas
 docs/uml/                Diagramas UML (PlantUML) e imágenes en docs/uml/img
 ```

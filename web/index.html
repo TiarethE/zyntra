@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Zyntra · Envíos</title>
+  <link rel="icon" href="/estatico/logo.svg" type="image/svg+xml">
+  <link rel="preload" href="/estatico/fuentes/archivo.woff2" as="font" type="font/woff2" crossorigin>
+  <script>
+    // Aplica el tema guardado antes de pintar, para que no parpadee. El sitio es claro salvo que se elija el oscuro.
+    try {
+      var t = localStorage.getItem("zyntra-tema");
+      if (t === "oscuro") document.documentElement.classList.add("dark");
+    } catch (e) {}
+  </script>
+</head>
+<body>
+  <div id="raiz"></div>
+  <script type="module" src="/src/main.tsx"></script>
+</body>
+</html>
